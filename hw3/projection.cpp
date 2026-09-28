@@ -2,15 +2,15 @@
 #include <array>
 
 
-using ScalarT = double;
-using Vec4 = std::array<ScalarT, 4>;
-using Mat4 = std::array<ScalarT, 16>;
+using FloatT = double;
+using Vec4 = std::array<FloatT, 4>;
+using Mat4 = std::array<FloatT, 16>;
 
 
 // M = vn^T - (n*v)I4
 void buildM(const Vec4& v, const Vec4& n, Mat4& M)
 {
-    const ScalarT dot = (
+    const FloatT dot = (
         v[0] * n[0] +
         v[1] * n[1] +
         v[2] * n[2] +
