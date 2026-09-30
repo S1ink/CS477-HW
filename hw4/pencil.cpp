@@ -77,7 +77,7 @@ void tumble(
     record(0);
     for (size_t i = 1; i <= n_steps; i++)
     {
-        const Vec3 w_world = q * w_body;
+        const Vec3 w_world = q * w_body;    // Lq(v) = (q0^2 - |q|^2)v + 2(q*v)q + 2(q0)(q x v)
         const FloatT w_mag = w_world.norm();
         const Vec3 w_axis = w_world / w_mag;
         const FloatT dphi = w_mag * dt_;
@@ -114,9 +114,9 @@ inline void printRow(const char* label, const Sample& s)
 
 int main(int argc, char** argv)
 {
-    const Vec3 p1 = h * Vec3{std::cos(PI / 3), 0., std::sin(PI / 3)};
+    const Vec3 p1 = Vec3{std::cos(PI / 3), 0., std::sin(PI / 3)} * h;
     const Quat q1 = Quat{std::cos(PI / 12), 0., std::sin(PI / 12), 0.};
-    const Vec3 v1 = -5 * Vec3{std::cos(PI / 6), 0., std::sin(PI / 6)};
+    const Vec3 v1 = Vec3{std::cos(PI / 6), 0., std::sin(PI / 6)} * -5;
     const Vec3 w1 = Vec3{1., 5., 0.5};
     const Vec3 v1p = Vec3{-1.80954, -0.546988, 1.2076};
     const Vec3 w1p = Vec3{0.09957, -0.04174, 0.5};
