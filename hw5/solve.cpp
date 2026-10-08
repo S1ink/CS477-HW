@@ -1,3 +1,5 @@
+// Compile with: g++ -std=c++20 -O2 -Isystem solve.cpp -o solve
+// Eigen is a header-only linear algebra library: https://gitlab.com/libeigen/eigen
 #include <eigen3/Eigen/Core>
 
 #include <cmath>
@@ -170,7 +172,7 @@ void runSim()
     printRow(0);
     for(size_t i = 0; i < 20; i++)
     {
-        // 1. update jacobian based on current theta
+        // 1. update jacobian based on current state
         J.coeffRef(0, 2) = (-L3 * std::sin(theta.sum()));
         J.coeffRef(0, 1) = (-L2 * std::sin(theta(0) + theta(1)) + J.coeff(0, 2));
         J.coeffRef(0, 0) = (-L1 * std::sin(theta(0)) + J.coeff(0, 1));
@@ -178,6 +180,7 @@ void runSim()
         J.coeffRef(1, 1) = (+L2 * std::cos(theta(0) + theta(1)) + J.coeff(1, 2));
         J.coeffRef(1, 0) = (+L1 * std::cos(theta(0)) + J.coeff(1, 1));
 
+        // 2. solve system
         if(!LUbksub(J, thetadot, v))
         {
             std::cerr << "error: singular Jacobian at t = "
@@ -185,6 +188,7 @@ void runSim()
             return;
         }
 
+        // 3. integrate
         theta += thetadot * dt;
         printRow(dt * (i + 1));
     }
