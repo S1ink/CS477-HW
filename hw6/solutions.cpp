@@ -217,10 +217,14 @@ void multiplyPolys(
     PolyCoeffs ahat, bhat, chat;
     DFT<T>(N, a, ahat);
     DFT<T>(N, b, bhat);
+
+    chat.resize(N);
     for(size_t i = 0; i < N; i++)
     {
-        
+        chat[i] = ahat[i] * bhat[i];
     }
+
+    IDFT<T>(N, chat, c);
 }
 
 
