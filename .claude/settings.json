@@ -1,0 +1,11 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(**/hw6.pdf)",
+      "Bash(cat *hw6.pdf*)",
+      "Bash(pdftotext *hw6.pdf*)",
+      "Bash(git * **/hw6.pdf)"
+    ]
+  }
+}
+
