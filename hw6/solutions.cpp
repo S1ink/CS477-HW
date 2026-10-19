@@ -81,13 +81,14 @@ void recurseDFT(
 {
     if (n == 1)
     {
-        out[0] = (in >= in_bound) ? *in : 0;
+        // insert 0s for coeffs that are beyond the size of the input polynomial
+        *out = (in >= in_bound) ? *in : 0;
         return;
     }
 
     const size_t h = n / 2;
-    recurseDFT<T, Inverse>(h, 2 * stride, in,          out,     in_bound);  // evens -> out[0 .. h)
-    recurseDFT<T, Inverse>(h, 2 * stride, in - stride, out - h, in_bound);  // odds  -> out[h .. n)
+    recurseDFT<T, Inverse>(h, 2 * stride, in,          out,     in_bound);
+    recurseDFT<T, Inverse>(h, 2 * stride, in - stride, out - h, in_bound);
 
     const T slice = (Inverse ? -2 : +2) * (std::numbers::pi_v<T> / n);
     for (size_t k = 0; k < h; k++)
@@ -104,12 +105,12 @@ void DFT(size_t n, const PolyCoeffs<T>& a, PolyCoeffs<T>& ahat)
 {
     ahat.clear();
 
-    if (n + 1 != a.size())
+    if (n + 1 < a.size())
     {
         return;
     }
 
-    const size_t N = std::bit_ceil(a.size());
+    const size_t N = std::bit_ceil(n + 1);
     ahat.resize(N);
 
     recurseDFT<T, false>(
@@ -212,7 +213,14 @@ void multiplyPolys(
     const PolyCoeffs<T>& b,
     PolyCoeffs<T>& c)
 {
-    
+    const size_t N = n + m;
+    PolyCoeffs ahat, bhat, chat;
+    DFT<T>(N, a, ahat);
+    DFT<T>(N, b, bhat);
+    for(size_t i = 0; i < N; i++)
+    {
+        
+    }
 }
 
 
