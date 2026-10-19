@@ -1,4 +1,6 @@
+#include <bit>
 #include <array>
+#include <cmath>
 #include <vector>
 #include <numbers>
 #include <complex>
@@ -69,143 +71,138 @@ void testEvalPoly()
 
 
 // 2 ---------------------------------------------------------------------------
-template<typename T>
-inline T strideAccess(const std::vector<T>& v, size_t stride, size_t i)
-{
-    size_t 
-    if (i < v.size())
-    {
-        size_t v_i = v.size() - 1 - i;
-
-    }
-}
-
-
 template<typename T, bool Inverse>
 void recurseDFT(
     size_t n,
     size_t stride,
-    const T* in,
-    T* out)
+    const std::complex<T>* in,
+    std::complex<T>* out,
+    const std::complex<T>* in_bound)
 {
-    // if (n == 1)
-    // {
-    //     out[0] = a[0];
-    //     return;
-    // }
+    if (n == 1)
+    {
+        out[0] = (in >= in_bound) ? *in : 0;
+        return;
+    }
 
-    // const size_t h = n / 2;
-    // fftRec(h, a,          2 * stride, out,     sign);  // evens -> out[0 .. h)
-    // fftRec(h, a + stride, 2 * stride, out + h, sign);  // odds  -> out[h .. n)
+    const size_t h = n / 2;
+    recurseDFT<T, Inverse>(h, 2 * stride, in,          out,     in_bound);  // evens -> out[0 .. h)
+    recurseDFT<T, Inverse>(h, 2 * stride, in - stride, out - h, in_bound);  // odds  -> out[h .. n)
 
-    // const std::complex<T> omega_n =
-    //     std::polar(T(1), sign * 2 * std::numbers::pi_v<T> / T(n));
-    // std::complex<T> omega = 1;
-    // for (size_t k = 0; k < h; k++)
-    // {
-    //     const std::complex<T> u = out[k];
-    //     const std::complex<T> t = omega * out[k + h];
-    //     out[k]     = u + t;
-    //     out[k + h] = u - t;
-    //     omega *= omega_n;
-    // }
+    const T slice = (Inverse ? -2 : +2) * (std::numbers::pi_v<T> / n);
+    for (size_t k = 0; k < h; k++)
+    {
+        const std::complex<T> u = *(out - k);
+        const std::complex<T> t = *(out - k - h) * std::polar<T>(1, slice * k);
+        *(out - k)     = u + t;
+        *(out - k - h) = u - t;
+    }
 }
 
 template<typename T>
 void DFT(size_t n, const PolyCoeffs<T>& a, PolyCoeffs<T>& ahat)
 {
-    if (n != a.size())
+    ahat.clear();
+
+    if (n + 1 != a.size())
     {
         return;
     }
 
-    if (ahat.size() != a.size())
-    {
-        ahat.resize(a.size());
-    }
+    const size_t N = std::bit_ceil(a.size());
+    ahat.resize(N);
 
-    if (n == 1)
-    {
-        ahat[0] = a[0];
-        return;
-    }
+    recurseDFT<T, false>(
+        N,                                  // working size (power of 2)
+        1,                                  // stride
+        (a.data() + a.size() - 1),          // input pointer (last element of a)
+        (ahat.data() + ahat.size() - 1),    // output pointer (last element of ahat)
+        a.data()                            // input bound
+    );
 
-    const size_t n_2 = (n + 1) / 2;
-
-    std::complex<T>
-        omega_n = std::polar<T>(1, 2 * std::numbers::pi / n),
-        omega = 1;
-
-    PolyCoeffs<T> a0, a1, a0h, a1h;
-    a0.resize(n_2);
-    a1.resize(n_2);
-    for (size_t i = 0; i < n; i += 2)
-    {
-        a0[i / 2] = a[i];
-        a1[i / 2] = (i + 1 < n) ? a[i + 1] : 0;
-    }
-
-    DFT<T>(n_2, a0, a0h);
-    DFT<T>(n_2, a1, a1h);
-
-    for (size_t i = 0; i < n_2; i++)
-    {
-        ahat[i] = a0h[i] + omega * a1h[i];
-        if (i + n_2 < n)
-        {
-            ahat[i + n_2] = a0h[i] - omega * a1h[i];
-        }
-        omega = omega * omega_n;
-    }
+    // don't erase padded coeffs in ahat since they are needed to inverse
 }
 
 template<typename T>
 void IDFT(size_t n, const PolyCoeffs<T>& ahat, PolyCoeffs<T>& a)
 {
-    if (n != ahat.size())
+    a.clear();
+
+    const size_t N = ahat.size();
+    // ahat size doesn't need to be exactly n, but it must be a power of 2 greater than the number of coeffs for polynomial degree n
+    if (N < n + 1 || !std::has_single_bit(N))
     {
         return;
     }
 
-    if (a.size() != ahat.size())
+    a.resize(N);
+    recurseDFT<T, true>(
+        N,                                  // working size (power of 2)
+        1,                                  // stride
+        (ahat.data() + ahat.size() - 1),    // input pointer (last element of ahat)
+        (a.data() + a.size() - 1),          // output pointer (last element of a)
+        ahat.data()                         // input bound
+    );
+
+    a.erase(a.begin(), a.begin() + (N - n - 1));
+    for (auto& e : a)
     {
-        a.resize(ahat.size());
-    }
-
-    if (n == 1)
-    {
-        a[0] = ahat[0];
-        return;
-    }
-
-    const size_t n_2 = (n + 1) / 2;
-
-    std::complex<T>
-        omega_n = std::polar<T>(1, -2 * std::numbers::pi / n),
-        omega = 1;
-
-    PolyCoeffs<T> a0, a1, a0h, a1h;
-    a0h.resize(n_2);
-    a1h.resize(n_2);
-    for (size_t i = 0; i < n; i += 2)
-    {
-        a0h[i / 2] = ahat[i];
-        a1h[i / 2] = (i + 1 < n) ? ahat[i + 1] : 0;
-    }
-
-    IDFT<T>(n_2, a0h, a0);
-    IDFT<T>(n_2, a1h, a1);
-
-    for (size_t i = 0; i < n_2; i++)
-    {
-        a[i] = (a0[i] + omega * a1[i]) / n;
-        if (i + n_2 < n)
-        {
-            a[i + n_2] = (a0[i] - omega * a1[i]) / n;
-        }
-        omega = omega * omega_n;
+        e /= static_cast<T>(N);
     }
 }
+
+// void testDFT()
+// {
+//     // compare DFT against a naive O(N^2) DFT and check that IDFT round-trips
+//     // (coefficients are stored highest degree first, so x_j = a[a.size() - 1 - j])
+//     double max_dft_err = 0;
+//     double max_idft_err = 0;
+//     bool sizes_ok = true;
+//     for (size_t deg = 0; deg < 20; deg++)
+//     {
+//         PolyCoeffs<double> a, ahat, back;
+//         for (size_t i = 0; i <= deg; i++)
+//         {
+//             a.push_back({static_cast<double>(i + 1), static_cast<double>(i % 3)});
+//         }
+
+//         DFT<double>(deg, a, ahat);
+//         const size_t N = ahat.size();
+//         sizes_ok &= (N == std::bit_ceil(a.size()));
+//         for (size_t k = 0; k < N; k++)
+//         {
+//             std::complex<double> s = 0;
+//             for (size_t j = 0; j < a.size(); j++)
+//             {
+//                 s += a[a.size() - 1 - j] *
+//                     std::polar(1., 2 * std::numbers::pi * j * k / N);
+//             }
+//             max_dft_err = std::max(max_dft_err, std::abs(s - ahat[N - 1 - k]));
+//         }
+
+//         IDFT<double>(deg, ahat, back);
+//         if (back.size() != a.size())
+//         {
+//             sizes_ok = false;
+//             continue;
+//         }
+//         for (size_t i = 0; i < a.size(); i++)
+//         {
+//             max_idft_err = std::max(max_idft_err, std::abs(back[i] - a[i]));
+//         }
+//     }
+//     std::cout << "DFT vs naive max err (deg 0..19): " << max_dft_err << std::endl;
+//     std::cout << "IDFT round-trip max err (deg 0..19): " << max_idft_err << std::endl;
+//     std::cout << "output sizes " << (sizes_ok ? "ok" : "WRONG") << std::endl;
+
+//     // invalid inputs should leave the output empty
+//     PolyCoeffs<double> a{{1, 2, 3}}, ahat{{1, 1}}, back{{1, 1}};
+//     DFT<double>(5, a, ahat);
+//     std::cout << "DFT with wrong n -> size " << ahat.size() << " (expect 0)" << std::endl;
+//     const PolyCoeffs<double> h3(3);
+//     IDFT<double>(1, h3, back);
+//     std::cout << "IDFT with non-power-of-2 input -> size " << back.size() << " (expect 0)" << std::endl;
+// }
 
 template<typename T>
 void multiplyPolys(
@@ -215,13 +212,14 @@ void multiplyPolys(
     const PolyCoeffs<T>& b,
     PolyCoeffs<T>& c)
 {
-
+    
 }
 
 
 int main(int argc, char** argv)
 {
     testEvalPoly();
+    // testDFT();
 
     return 0;
 }
