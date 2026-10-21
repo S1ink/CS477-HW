@@ -178,7 +178,7 @@ void multiplyPolys(
     DFT<T>(N, b, bhat);
 
     chat.resize(ahat.size());
-    for(size_t i = 0; i < N; i++)
+    for(size_t i = 0; i < ahat.size(); i++)
     {
         chat[i] = ahat[i] * bhat[i];
     }
@@ -271,7 +271,7 @@ void quarticRoots(
         roots
     );
 
-    double z1 = roots.front();
+    double z1 = *std::max_element(roots.begin(), roots.end());
     roots.clear();
 
     double R_ = (0.25 * p * p) - q + z1;
@@ -346,12 +346,240 @@ void testRoots()
 }
 
 
+// 4 ---------------------------------------------------------------------------
+template<typename T, size_t MaxIterations = 200>
+std::complex<T> muller(
+    const PolyCoeffs<T>& a_,
+    std::complex<T> x0,
+    std::complex<T> x1,
+    std::complex<T> x2)
+{
+    constexpr T TOLERANCE = 64 * std::numeric_limits<T>::epsilon();
+
+    PolyEvaluation<T> eval;
+    std::complex<T> f0, f1, f2, d0, d1, a, b, s1, s2, dx;
+
+    evalPoly<T>(a_, x0, eval); f0 = eval[0];
+    evalPoly<T>(a_, x1, eval); f1 = eval[0];
+    evalPoly<T>(a_, x2, eval); f2 = eval[0];
+
+    for (size_t i = 0; (i < MaxIterations) && (f2 != T(0)); i++)
+    {
+        d0 = (f0 - f1) / (x0 - x1);
+        d1 = (f1 - f2) / (x1 - x2);
+
+        a = (d0 - d1) / (x0 - x2);
+        b = d1 + a * (x2 - x1);
+
+        s1 = std::sqrt((b * b) - (T(4) * a * f2));
+        s2 = std::abs(b - s1) >= std::abs(b + s1) ? (b - s1) : (b + s1);
+
+        x0 = x1;
+        x1 = x2;
+        f0 = f1;
+        f1 = f2;
+
+        dx = ((T(-2) * f2) / s2);
+        x2 += dx;
+        if (std::abs(dx) <= TOLERANCE * std::max<T>(std::abs(x2), 1))
+        {
+            break;
+        }
+
+        evalPoly<T>(a_, x2, eval);
+        f2 = eval[0];
+    }
+
+    return x2;
+}
+
+template<typename T>
+void deflateLinear(PolyCoeffs<T>& a, std::complex<T> r)
+{
+    for (size_t i = 1; i < a.size(); i++)
+    {
+        a[i] += r * a[i - 1];
+    }
+    // discard remainder
+    a.pop_back();
+}
+
+// divide by x^2 + p x + q, with p = -2 Re(r), q = |r|^2  (keeps real coeffs real)
+template<typename T>
+void deflateConjugatePair(PolyCoeffs<T>& a, std::complex<T> r)
+{
+    const T p = -2 * r.real();
+    const T q = std::norm(r);
+    for (size_t i = 1; i < a.size(); i++)
+    {
+        a[i] -= p * a[i - 1] + (i >= 2 ? q * a[i - 2] : T(0));
+    }
+    // discard 2-term remainder
+    a.pop_back();
+    a.pop_back();
+}
+
+template<typename T>
+std::complex<T> polish(const PolyCoeffs<T>& orig, std::complex<T> x)
+{
+    constexpr T TOLERANCE = 4 * std::numeric_limits<T>::epsilon();
+    PolyEvaluation<T> v;
+    for (int i = 0; i < 20; i++)
+    {
+        evalPoly(orig, x, v);
+        // multiple root / flat spot
+        if (v[1] == T(0))
+        {
+            break;
+        }
+        const auto dx = v[0] / v[1];
+        x -= dx;
+        if (std::abs(dx) <= TOLERANCE * std::abs(x))
+        {
+            break;
+        }
+    }
+    return x;
+}
+
+template<typename T>
+void polyRoots(const PolyCoeffs<T>& orig_, std::vector<std::complex<T>>& roots)
+{
+    roots.clear();
+    PolyCoeffs<T> a = orig_;
+    while (a.size() > 1 && a.front() == T(0))
+    {
+        // remove leading zeros
+        a.erase(a.begin());
+    }
+    const PolyCoeffs<T> orig = a;
+    while (a.size() > 1 && a.back() == T(0))
+    {
+        roots.push_back(0); a.pop_back();
+    }
+
+    const bool realCoeffs = std::all_of(
+        a.begin(),
+        a.end(),
+        [](const auto& z) { return z.imag() == T(0); }
+    );
+
+    while (a.size() > 1)
+    {
+        const size_t n = a.size() - 1;
+        if (n == 1)
+        {
+            roots.push_back(-a[1] / a[0]);
+            break;
+        }
+        if (n == 2)
+        {
+            /* quadratic above, push r1 and r2 */
+            // a x^2 + b x + c, complex coefficients
+            const auto s = std::sqrt(a[1] * a[1] - T(4) * a[0] * a[2]);
+            const auto qq = T(-0.5) *
+                ((std::abs(a[1] + s) >= std::abs(a[1] - s)) ?
+                    a[1] + s : a[1] - s);
+            if (qq == T(0))
+            {
+                roots.push_back(0);
+                roots.push_back(0);
+            }
+            else
+            {
+                roots.push_back(qq / a[0]);
+                roots.push_back(a[2] / qq);
+            }
+            break;
+        }
+
+        if (realCoeffs && (n == 3 || n == 4))
+        {
+            std::vector<double> rr;
+            if (n == 3)
+            {
+                cubicRoots(
+                    a[0].real(),
+                    a[1].real(),
+                    a[2].real(),
+                    a[3].real(),
+                    rr
+                );
+            }
+            else
+            {
+                quarticRoots(
+                    a[0].real(),
+                    a[1].real(),
+                    a[2].real(),
+                    a[3].real(),
+                    a[4].real(),
+                    rr
+                );
+            }
+            if (!rr.empty())
+            {
+                for (double x : rr)
+                {
+                    const auto r = polish<T>(orig, std::complex<T>(x));
+                    roots.push_back(r);
+                    deflateLinear<T>(a, std::complex<T>(r.real()));
+                }
+                // leftover (if any) is degree 2
+                continue;
+            }
+            // quartic with no real roots: fall through to Muller
+        }
+
+        auto r = polish<T>(orig, muller<T>(a, -1, 1, 0));
+        if (realCoeffs && std::abs(r.imag()) <= 1e-10 * std::abs(r))
+        {
+            r = r.real();
+            roots.push_back(r);
+            deflateLinear<T>(a, r);
+        }
+        else if (realCoeffs)
+        {
+            roots.push_back(r);
+            roots.push_back(std::conj(r));
+            deflateConjugatePair<T>(a, r);
+        }
+        else
+        {
+            roots.push_back(r);
+            deflateLinear<T>(a, r);
+        }
+    }
+}
+
+void testPolyRoots()
+{
+    const PolyCoeffs<double> p = {{1, -3.7, 7.4, -10.8, 10.8, -6.8}};
+    const PolyCoeffs<double> q = {{1, -0.843121, -8.35979, 10.1887, 14.6196, -25.7634, 9.14636, -0.360996, -0.180591, 0.00787276}};
+    PolyCoeffs<double> roots;
+
+    polyRoots(p, roots);
+    for (auto x : roots)
+    {
+        std::cout << x << ",\n";
+    }
+    std::cout << "--------" << std::endl;
+    polyRoots(q, roots);
+    for (auto x : roots)
+    {
+        std::cout << x << ",\n";
+    }
+    std::cout << std::endl;
+}
+
+
 int main(int argc, char** argv)
 {
     // testEvalPoly();
     // testDFT();
     // testFFT();
-    testRoots();
+    // testRoots();
+    testPolyRoots();
 
     return 0;
 }
