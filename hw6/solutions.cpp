@@ -17,6 +17,33 @@ using PolyCoeffs = std::vector<std::complex<T>>;
 template<typename T>
 using PolyEvaluation = std::array<std::complex<T>, 2>;
 
+template<typename T>
+std::ostream& operator<<(std::ostream& os, const std::complex<T>& x)
+{
+    const bool valid_re =
+        std::abs(x.real()) > 16 * std::numeric_limits<T>::epsilon();
+    const bool valid_im =
+        std::abs(x.imag()) > 16 * std::numeric_limits<T>::epsilon();
+
+    if (valid_re)
+    {
+        os << x.real();
+        if (valid_im)
+        {
+            os << (x.imag() < 0 ? " - " : " + ") << std::abs(x.imag()) << "i";
+        }
+    }
+    else if (valid_im)
+    {
+        os << x.imag() << "i";
+    }
+    else
+    {
+        os << T(0);
+    }
+    return os;
+}
+
 
 // 1 ---------------------------------------------------------------------------
 template<typename T>
@@ -56,20 +83,22 @@ void testEvalPoly()
 {
     using namespace std::complex_literals;
 
-    // const PolyCoeffs<double> test{{1, 2, 1}};
-    const PolyCoeffs<double> a{
-        {1, 0, -170, 0, 7392, 0, -39712, 0, 51200}
-    };
+    const PolyCoeffs<double> a{{1, 0, -170, 0, 7392, 0, -39712, 0, 51200}};
     PolyEvaluation<double> v;
 
-    // evalPoly<double>(test, 7, v);
-    // std::cout << v[0] << ", " << v[1] << std::endl;
+    std::cout << "1b. ----------------------------------------";
 
     evalPoly<double>(a, 1.414214, v);
-    std::cout << v[0] << ", " << v[1] << std::endl;
+    std::cout
+        << "\n\tp(1.414214)  = " << v[0]
+        << "\n\tp'(1.414214) = " << v[1];
 
     evalPoly<double>(a, 1. + 2i, v);
-    std::cout << v[0] << ", " << v[1] << std::endl;
+    std::cout
+        << "\n\tp(1 + 2i)    = " << v[0]
+        << "\n\tp'(1 + 2i)   = " << v[1];
+
+    std::cout << '\n' << std::endl;
 }
 
 
@@ -194,12 +223,23 @@ void testFFT()
 
     multiplyPolys(7, 8, p, q, r);
 
-    std::cout << std::fixed << std::setprecision(3);
-    for (const auto& x : r)
+    auto precision = std::cout.precision();
+    auto flags = std::cout.flags();
+    std::cout << "2d. ----------------------------------------";
+
+    std::cout << "\n\tp(x) * q(x) =";
+    std::cout << std::setprecision(10) << std::right;
+    for (size_t i = 0; i < r.size(); i++)
     {
-        std::cout << x.real() << ",\n";
+        std::cout << "\n\t" << std::setw(12) << r[i].real();
+        if (i + 1 < r.size())
+        {
+            std::cout << " x^" << (r.size() - i - 1) << " +";
+        }
     }
-    std::cout << std::endl;
+    std::cout << '\n' << std::endl;
+    std::cout.precision(precision);
+    std::cout.flags(flags);
 }
 
 
@@ -330,19 +370,22 @@ void testRoots()
 {
     std::vector<double> roots;
 
+    std::cout << "3b. ----------------------------------------";
+
     cubicRoots(110, -23, 87, 4, roots);
+    std::cout << "\n\tReal roots of p(x):";
     for (double x : roots)
     {
-        std::cout << x << ", ";
+        std::cout << "\n\t  " << x;
     }
-    std::cout << std::endl;
 
     quarticRoots(43, 1.34, -7, 0, -3400, roots);
+    std::cout << "\n\tReal roots of q(x):";
     for (double x : roots)
     {
-        std::cout << x << ", ";
+        std::cout << "\n\t  " << x;
     }
-    std::cout << std::endl;
+    std::cout << '\n' << std::endl;
 }
 
 
@@ -419,12 +462,12 @@ void deflateConjugatePair(PolyCoeffs<T>& a, std::complex<T> r)
     a.pop_back();
 }
 
-template<typename T>
+template<typename T, size_t MaxIterations = 20>
 std::complex<T> polish(const PolyCoeffs<T>& orig, std::complex<T> x)
 {
     constexpr T TOLERANCE = 4 * std::numeric_limits<T>::epsilon();
     PolyEvaluation<T> v;
-    for (int i = 0; i < 20; i++)
+    for (size_t i = 0; i < MaxIterations; i++)
     {
         evalPoly(orig, x, v);
         // multiple root / flat spot
@@ -474,7 +517,6 @@ void polyRoots(const PolyCoeffs<T>& orig_, std::vector<std::complex<T>>& roots)
         }
         if (n == 2)
         {
-            /* quadratic above, push r1 and r2 */
             // a x^2 + b x + c, complex coefficients
             const auto s = std::sqrt(a[1] * a[1] - T(4) * a[0] * a[2]);
             const auto qq = T(-0.5) *
@@ -558,27 +600,30 @@ void testPolyRoots()
     const PolyCoeffs<double> q = {{1, -0.843121, -8.35979, 10.1887, 14.6196, -25.7634, 9.14636, -0.360996, -0.180591, 0.00787276}};
     PolyCoeffs<double> roots;
 
+    std::cout << "4b. ----------------------------------------";
+
     polyRoots(p, roots);
+    std::cout << "\n\tRoots of p(x):";
     for (auto x : roots)
     {
-        std::cout << x << ",\n";
+        std::cout << "\n\t  " << x;
     }
-    std::cout << "--------" << std::endl;
+
     polyRoots(q, roots);
+    std::cout << "\n\tRoots of q(x):";
     for (auto x : roots)
     {
-        std::cout << x << ",\n";
+        std::cout << "\n\t  " << x;
     }
-    std::cout << std::endl;
+    std::cout << '\n' << std::endl;
 }
 
 
 int main(int argc, char** argv)
 {
-    // testEvalPoly();
-    // testDFT();
-    // testFFT();
-    // testRoots();
+    testEvalPoly();
+    testFFT();
+    testRoots();
     testPolyRoots();
 
     return 0;
