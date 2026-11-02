@@ -4,7 +4,12 @@
       "Read(**/hw6.pdf)",
       "Bash(cat *hw6.pdf*)",
       "Bash(pdftotext *hw6.pdf*)",
-      "Bash(git * **/hw6.pdf)"
+      "Bash(git * **/hw6.pdf)",
+
+      "Read(**/hw7.pdf)",
+      "Bash(cat *hw7.pdf*)",
+      "Bash(pdftotext *hw7.pdf*)",
+      "Bash(git * **/hw7.pdf)"
     ]
   }
 }

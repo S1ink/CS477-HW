@@ -1,3 +1,5 @@
+// Compile: g++ -std=c++20 -O2 solutions.cpp -o solutions
+
 #include <bit>
 #include <array>
 #include <cmath>
